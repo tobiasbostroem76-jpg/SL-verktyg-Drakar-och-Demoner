@@ -44,7 +44,9 @@ jobs:
           test -f androidprojekt/settings.gradle
           test -f androidprojekt/app/build.gradle
       - name: Android SDK 35
-        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0'
       - name: Bygg installerbar testversion
         working-directory: androidprojekt
         run: gradle --no-daemon --stacktrace assembleDebug
