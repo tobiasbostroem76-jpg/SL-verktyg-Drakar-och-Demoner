@@ -1,0 +1,68 @@
+name: Bygg Gundabad APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Gundabad_SL_verktyg_Androidprojekt_*.zip'
+      - '.github/workflows/bygg-gundabad.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Hämta projekt
+        uses: actions/checkout@v4
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+      - name: Packa upp senaste Androidversionen
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(Gundabad_SL_verktyg_Androidprojekt_*.zip)
+          if (( ${#archives[@]} == 0 )); then
+            echo '::error::Ingen Androidprojekt-ZIP hittades i projektets rot.'
+            exit 1
+          fi
+          archive=$(printf '%s\n' "${archives[@]}" | sort -V | tail -n 1)
+          echo "Bygger $archive"
+          unzip -tq "$archive"
+          unzip -q "$archive" -d androidprojekt
+          test -f androidprojekt/settings.gradle
+          test -f androidprojekt/app/build.gradle
+      - name: Android SDK 35
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - name: Bygg installerbar testversion
+        working-directory: androidprojekt
+        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Kontrollera APK och signatur
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=androidprojekt/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$apk"
+          mkdir -p leverans
+          cp "$apk" leverans/Gundabad-SL-verktyg.apk
+          (cd leverans && sha256sum Gundabad-SL-verktyg.apk > SHA256.txt)
+      - name: Publicera APK för hämtning
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gundabad-SL-verktyg-APK
+          path: leverans/
+          if-no-files-found: error
+          retention-days: 30
